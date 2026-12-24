@@ -1,7 +1,7 @@
 :root { color-scheme: light dark;
   --bg: #f4f7f9; --panel: #ffffff; --text: #14212b; --muted: #5d6f7c; --line: #dde5ea;
-  --accent: #086d91; --accent-soft: #e2f3f9; --danger: #c0392b; --danger-soft: #fbe9e7; --warn: #a76a12; --warn-soft: #fdf3e1;
-  --ok: #2f855a; --ok-soft: #e3f4ea; --tip-bg: #14212b; --tip-text: #f4f7f9; --radius: 10px; --footer: 40px;
+  --accent: #086d91; --accent-soft: #e2f3f9; --danger: #c0392b; --danger-soft: #fbe9e7; --warn: #8a560c; --warn-soft: #fdf3e1;
+  --ok: #276749; --ok-soft: #e3f4ea; --tip-bg: #14212b; --tip-text: #f4f7f9; --radius: 10px; --footer: 40px;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #0e1418; --panel: #162027; --text: #e4edf2; --muted: #8fa3b0; --line: #26343d;
@@ -307,3 +307,16 @@ button.chip { cursor: pointer; font-size: 12px; padding: 2px 9px; }
 @media (max-width: 600px) { .phone-grid { grid-template-columns: 1fr; } }
 .yt-easy { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 6px 0 10px; }
 .login-notice { flex-wrap: wrap; }
+
+/* Spotify songs: the YouTube video that will be downloaded */
+.ytm { display: flex !important; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+.ytm a { color: inherit; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-btn { padding: 0 6px !important; border: 0 !important; background: none !important; color: var(--accent) !important; text-decoration: underline; }
+.yt-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
+.yt-list li { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; }
+.yt-list li.on { background: var(--bg); outline: 2px solid var(--ok); }
+.yt-list img { border-radius: 6px; object-fit: cover; flex: none; }
+.yt-list .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.yt-list .what a { color: inherit; font-weight: 600; }
+td.acts { white-space: nowrap; text-align: right; }
+#sp-dlg, #yt-dlg { width: min(680px, 94vw); }

@@ -58,7 +58,8 @@
         <textarea id="urls" data-tip="tip.urls" placeholder="https://www.youtube.com/playlist?list=...&#10;https://open.spotify.com/playlist/..."></textarea>
         <label class="check"><input type="checkbox" id="allow-dupes"> <span data-i18n="add.allow_dupes">Let me download songs I already have again</span> <i class="fa-regular fa-circle-question help" tabindex="0" data-tip="tip.allow_dupes"></i></label>
         <div class="row" style="margin-top:12px"><button class="primary big" id="find-btn" onclick="startPreview()" data-tip="tip.find"><i class="fa-solid fa-magnifying-glass"></i><span data-i18n="add.find">Find songs</span></button>
-          <button class="big" onclick="openMyPlaylists()" data-tip="tip.my_playlists"><i class="fa-solid fa-list-ul"></i><span data-i18n="acc.my_playlists">My playlists</span></button></div>
+          <button class="big" onclick="openMyPlaylists()" data-tip="tip.my_playlists"><i class="fa-solid fa-list-ul"></i><span data-i18n="acc.my_playlists">My playlists</span></button>
+          <button class="big" onclick="openSpotifySearch()" data-tip="tip.sp_search"><i class="fa-brands fa-spotify" style="color:#1db954"></i><span data-i18n="sp.search">Search Spotify</span></button></div>
         <div class="progress hidden" id="pv-progress"><div class="bar"><i></i></div><small></small></div>
       </div>
 
@@ -365,6 +366,26 @@
   <div id="pic-keywords" class="kw"></div>
   <div id="pic-body"></div>
   <div class="row" style="justify-content:space-between;margin-top:12px"><button class="fit danger" id="pic-remove" onclick="removePicture()"><i class="fa-regular fa-trash-can"></i><span data-i18n="pic.remove">Remove picture</span></button><button class="fit" onclick="$('pic-dlg').close()" data-i18n="common.close">Close</button></div>
+</dialog>
+
+<dialog id="sp-dlg" aria-labelledby="sp-dlg-title">
+  <h2 id="sp-dlg-title"><i class="fa-brands fa-spotify" style="color:#1db954"></i><span data-i18n="sp.search">Search Spotify</span></h2>
+  <form id="sp-form" class="row" onsubmit="searchSpotify(event)" style="flex-wrap:nowrap">
+    <input id="sp-q" type="search" data-i18n-ph="sp.search_ph" placeholder="A playlist, album or artist… e.g. Top 50, workout, Daft Punk" aria-label="Search Spotify">
+    <button class="fit primary" type="submit"><i class="fa-solid fa-magnifying-glass"></i><span data-i18n="sp.search_btn">Search</span></button></form>
+  <div id="sp-results" style="margin-top:12px" aria-live="polite"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="fit" onclick="$('sp-dlg').close()" data-i18n="common.close">Close</button></div>
+</dialog>
+
+<dialog id="yt-dlg" aria-labelledby="yt-dlg-title">
+  <h2 id="yt-dlg-title"><i class="fa-brands fa-youtube" style="color:#ff0033"></i><span data-i18n="yt.dlg_title">Which YouTube video?</span></h2>
+  <p id="yt-song" style="margin-top:0"></p>
+  <p class="muted" style="margin-top:0" data-i18n="yt.dlg_help">SwimTunes downloads the sound of the video you choose. Click a title to listen on YouTube first.</p>
+  <div id="yt-list" aria-live="polite"></div>
+  <div class="row" style="margin-top:10px"><button class="fit" id="yt-search" onclick="searchMatches()"><i class="fa-solid fa-magnifying-glass"></i><span data-i18n="yt.more">Search YouTube again</span></button></div>
+  <div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="yt-link" data-i18n-ph="yt.link_ph" placeholder="…or paste a YouTube link" aria-label="YouTube link" onkeydown="if(event.key==='Enter')useLink()">
+    <button class="fit" onclick="useLink()"><i class="fa-solid fa-link"></i><span data-i18n="yt.use_link">Use this link</span></button></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="fit" onclick="$('yt-dlg').close()" data-i18n="common.close">Close</button></div>
 </dialog>
 
 <dialog id="pl-dlg">

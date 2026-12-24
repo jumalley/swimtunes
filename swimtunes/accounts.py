@@ -302,6 +302,28 @@ def spotify_my_playlists() -> list[dict]:
     return out
 
 
+def spotify_search(query: str, limit: int = 10) -> list[dict]:
+    """Playlists and albums on Spotify matching the words, for Add music → Spotify."""
+    from urllib.parse import quote
+    r = spotify_get(f"/search?q={quote(query)}&type=playlist,album&limit={limit}")
+    out = []
+    for p in (r.get("playlists") or {}).get("items") or []:
+        if not p:
+            continue
+        tracks = p.get("items") if isinstance(p.get("items"), dict) else p.get("tracks") or {}
+        out.append({"kind": "playlist", "name": p.get("name") or "", "by": (p.get("owner") or {}).get("display_name") or "",
+                    "count": tracks.get("total"), "image": _image(p.get("images")),
+                    "url": (p.get("external_urls") or {}).get("spotify") or f"https://open.spotify.com/playlist/{p.get('id')}"})
+    for a in (r.get("albums") or {}).get("items") or []:
+        if not a:
+            continue
+        out.append({"kind": "album", "name": a.get("name") or "",
+                    "by": ", ".join(x.get("name", "") for x in a.get("artists") or []), "count": a.get("total_tracks"),
+                    "image": _image(a.get("images")), "year": (a.get("release_date") or "")[:4],
+                    "url": (a.get("external_urls") or {}).get("spotify") or f"https://open.spotify.com/album/{a.get('id')}"})
+    return out
+
+
 def spotify_liked() -> dict:
     tracks, url = [], "/me/tracks?limit=50"
     while url:

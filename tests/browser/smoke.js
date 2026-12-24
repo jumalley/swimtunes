@@ -52,6 +52,8 @@ async function check(page, where) {
       page.on('pageerror', e => problems.push(`${tag}: page error: ${e.message}`));
       page.on('console', m => { if (m.type() === 'error') problems.push(`${tag}: console error: ${m.text()}`); });
       page.on('dialog', d => d.dismiss());
+      // the sample's YouTube videos are made up: show a stand-in thumbnail instead of asking YouTube
+      await page.route('https://i.ytimg.com/**', r => r.fulfill({ contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAAAAACwAAAAAAQABAAA=', 'base64') }));
       await page.goto(URL);
       await page.waitForFunction(() => window.LIB && document.querySelector('#cards .card'), null, { timeout: 15000 }).catch(() => {});
       for (const tab of TABS) {
@@ -83,6 +85,25 @@ async function check(page, where) {
       await page.click('#find-btn');
       await page.waitForTimeout(300);
       if (!(await page.locator('#toast.show').count())) problems.push(`${tag}: no message when "Find songs" has no link`);
+      // a Spotify playlist: each song shows the YouTube video that will be downloaded, and can be changed
+      await page.fill('#urls', 'https://open.spotify.com/playlist/sample');
+      await page.click('#find-btn');
+      await page.waitForSelector('#pv-controls:not(.hidden)', { timeout: 15000 }).catch(() => problems.push(`${tag}: Spotify preview never finished`));
+      if ((await page.locator('#pv-rows .ytm a').count()) !== 2) problems.push(`${tag}: Spotify songs show no YouTube match`);
+      if (!(await page.locator('#pv-live .fa-scissors').count())) problems.push(`${tag}: no notice for a playlist cut at 100 songs`);
+      await check(page, `${tag} spotify preview`);
+      if (OUT) await page.screenshot({ path: `${OUT}/${sizeName}-${locale}-spotify-preview.png`, fullPage: true });
+      await page.locator('#pv-rows [data-yt]').first().click();
+      await page.waitForSelector('#yt-dlg[open] .yt-list li', { timeout: 5000 }).catch(() => problems.push(`${tag}: the match chooser is empty`));
+      await check(page, `${tag} match chooser`);
+      if (OUT) await page.screenshot({ path: `${OUT}/${sizeName}-${locale}-match-chooser.png` });
+      await page.locator('#yt-list [data-pick]').first().click();
+      const picked = await page.evaluate(() => PV.items[0].video_id);
+      if (picked === 'topic1abcde') problems.push(`${tag}: choosing another video didn't change the match`);
+      await page.evaluate(() => openSpotifySearch());
+      await page.waitForTimeout(300);
+      await check(page, `${tag} spotify search`);
+      await page.evaluate(() => $('sp-dlg').close());
       await ctx.close();
     }
   }

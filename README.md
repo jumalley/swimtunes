@@ -10,6 +10,8 @@ already have, and copies everything to your Shokz OpenSwim earphones in the righ
 ![Your playlists, with how many swims each one lasts](docs/screenshots/playlists.png)
 
 - **YouTube and Spotify links**: videos, playlists, albums, your private playlists and Liked Songs.
+- **Spotify to YouTube**: search Spotify and import a whole playlist in one click. You see which YouTube video each
+  song comes from, with a warning when the match is doubtful, and can pick another one or paste a link.
 - **No duplicates**: a song you already have is never downloaded or copied twice.
 - **Playlists you can see**: pictures, how long each one plays *in swims*, when it changed, whether the earphones are up to date.
 - **Sorted for you**: by genre, style, tempo (BPM), decade, country, artist, or rules it learns from your folders.
@@ -70,6 +72,11 @@ SwimTunes shows each folder and whether it's up to date, and imports the songs t
 
 **2. Add music.** On YouTube or Spotify, click **Share → Copy link**, paste it in **Add music** and click **Find songs**.
 You see each song as it's looked up (genre, style, tempo, country), and the ones you already have are skipped.
+With a Spotify account connected, **Search Spotify** finds any playlist or album and **Import** brings it in directly.
+
+For Spotify songs, SwimTunes finds each one on YouTube and shows the video it will download under the song's name.
+**Good match** means the same length, title and artist; **Check** means something differs (a live version, a long
+music video intro…). Click **Change** to listen to the other videos found, pick one, or paste a YouTube link.
 
 ![Looking up the songs of a playlist, live](docs/screenshots/adding-music.png)
 
@@ -173,9 +180,11 @@ anime, nightcore, lo-fi…). Click the **pencil** next to a song to correct its 
 
 <details><summary><b>My Spotify playlist shows only about 100 songs, or none.</b></summary>
 
-Without a connected account, Spotify shows only the first ~100 songs: connect your account (Settings → Accounts) to get
-them all. Some playlists (other people's, Spotify's own charts) can't be read through an account; SwimTunes then reads the
-public page instead.
+Without a connected account, Spotify shows only the first 100 songs, and SwimTunes says so after **Find songs**:
+connect your account (Settings → Accounts) to get them all. Spotify doesn't let apps read its own playlists (Top 50,
+This Is…), so SwimTunes reads their public page, which stops at 100. To get every song, make your own copy: in
+Spotify, open the playlist, select all songs (Ctrl+A, or ⌘A on a Mac), right-click → **Add to playlist → New playlist**,
+then choose that copy in **My playlists**.
 </details>
 
 <details><summary><b>"Already there" or "Unavailable on YouTube".</b></summary>
