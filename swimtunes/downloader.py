@@ -206,6 +206,28 @@ class Downloader:
                         "image": thumbs[-1]["url"] if thumbs else "", "source": "youtube"})
         return out
 
+    # ----- matching Spotify songs to YouTube videos (shown before downloading) -----
+    GOOD_MATCH = 12          # score_search_result: right length, title and artist found
+
+    def find_matches(self, artist: str, title: str, duration: float | None = None, n: int = 6,
+                     exclude: tuple = ()) -> list[dict]:
+        """The YouTube videos most likely to be this song, best first, each with a score (lower is better)."""
+        query = f"{artist} - {title}" if artist else title
+        results = [e for e in self.search(query, n=n + 2) if e.get("id") and e["id"] not in exclude]
+        scored = sorted(((score_search_result(e, artist, title, duration or 0), e) for e in results), key=lambda x: x[0])
+        return [{"id": e["id"], "title": e.get("title") or "", "channel": e.get("channel") or e.get("uploader") or "",
+                 "duration": e.get("duration"), "score": round(sc, 1), "good": sc <= self.GOOD_MATCH}
+                for sc, e in scored[:n]]
+
+    def match_from_link(self, url: str) -> dict:
+        """A YouTube link the user pasted as the right video for a song."""
+        m = re.search(r"(?:v=|youtu\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})", url) or re.fullmatch(r"\s*([A-Za-z0-9_-]{11})\s*", url)
+        if not m:
+            raise ValueError("not a YouTube link")
+        info = self.video_info(m.group(1))
+        return {"id": m.group(1), "title": info.get("title") or "", "channel": info.get("channel") or info.get("uploader") or "",
+                "duration": info.get("duration"), "score": 0, "good": True, "manual": True}
+
     def list_entries(self, url: str) -> tuple[str, list[dict]]:
         """(playlist title, [{'id','title','channel','duration'}]) for a video or playlist URL."""
         with self._ydl(extract_flat="in_playlist") as ydl:
@@ -280,11 +302,13 @@ class Downloader:
     def resolve(self, url: str) -> dict:
         """{'name': playlist name, 'items': [song dicts]} for a YouTube or Spotify link."""
         url = url.strip()
+        truncated = False             # a Spotify playlist cut at 100 songs by Spotify's public page
         if spotify.is_spotify(url):
             data = spotify.fetch(url)
             items = [{"kind": "spotify", "artist": t["artist"], "title": t["title"], "duration": t["duration"],
                       "cover": t.get("cover") or data.get("cover") or ""} for t in data["tracks"]]
             name = data["name"]
+            truncated = bool(data.get("truncated"))
         else:
             name, entries = self.list_entries(url)
             items = []
@@ -298,7 +322,7 @@ class Downloader:
         for it in items:
             it["url"] = url
         self.mark_existing(items)
-        return {"name": name or "Downloads", "items": items}
+        return {"name": name or "Downloads", "items": items, "truncated": truncated}
 
     def add_details(self, it: dict) -> None:
         """Read the video's own page for a better title, length, artist and tags.

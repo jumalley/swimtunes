@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from flask import jsonify
+import threading
+
+from flask import jsonify, request
 
 from .. import i18n, sorter
 from ..i18n import msg
@@ -27,7 +29,7 @@ def register(app, ctx):
 
         def fn(log, progress, job):
             d = downloader_cls(lib, log=log, allow_dupes=bool(b.get("allow_dupes")))
-            items, names = [], []
+            items, names, cut = [], [], []
             for u in urls:
                 job["current"] = u
                 log(msg("log.pv_reading", "Reading {url}", url=u))
@@ -37,6 +39,9 @@ def register(app, ctx):
                     raise _friendly_link_error(e, u) from None
                 names.append(data["name"])
                 items += data["items"]
+                if data.get("truncated"):
+                    cut.append(data["name"])
+                    log(msg("log.pv_truncated", "Spotify shows apps only the first 100 songs of '{name}'.", name=data["name"]))
                 log(msg("log.pv_found", "Found {n} song(s) in '{name}'", n=len(data["items"]), name=data["name"]))
             if not items:
                 raise RuntimeError(msg("err.no_songs_found", "No songs found in this link. Check that it's the whole "
@@ -48,6 +53,7 @@ def register(app, ctx):
                 it["state"] = "waiting" if not it["existing"] else "have"
             job["items"] = items          # the dashboard shows the list right away and fills it in live
             job["name"] = names[0] if len(names) == 1 else None
+            job["truncated"] = cut
             log(msg("log.pv_new", "{new} new, {have} already in SwimTunes. Looking up genres…",
                     new=len(new), have=len(items) - len(new)))
             look = lookup()
@@ -102,9 +108,79 @@ def register(app, ctx):
                 job["recent"].append(it["id"])
                 progress(i, len(new))
             look.save()
+            match_on_youtube(d, [it for it in new if it.get("kind") == "spotify" and not it.get("video_id")
+                                 and not it.get("existing") and it["state"] != "skipped"], log, progress, job)
             log(msg("log.pv_ready", "Ready. Check the list, choose how to sort, then download."))
-            return {"name": job["name"] or "Downloads", "items": items}
+            return {"name": job["name"] or "Downloads", "items": items, "truncated": cut}
         return start_job("preview", fn)
+
+    def match_on_youtube(d, songs, log, progress, job):
+        """Spotify songs: find each one on YouTube now, so the list shows which video will be downloaded
+        (and the user can pick another). 4 searches at a time."""
+        if not songs or job["cancel"]:
+            return
+        from concurrent.futures import ThreadPoolExecutor
+        log(msg("log.pv_matching", "Finding {n} song(s) on YouTube…", n=len(songs)))
+        job["phase"] = "matching"          # the dashboard's live card says "Finding the songs on YouTube"
+        progress(0, len(songs))
+        done = [0]
+        lock = threading.Lock()
+
+        def one(it):
+            if job["cancel"]:
+                return
+            it["yt_state"] = "matching"
+            try:
+                found = d.find_matches(it["artist"], it["title"], it.get("duration"))
+            except Exception:
+                found = []
+            if found:
+                it["video_id"], it["match"], it["alts"] = found[0]["id"], found[0], found[1:]
+                it["yt_state"] = "good" if found[0]["good"] else "check"
+            else:
+                it["yt_state"] = "none"         # searched again when downloading
+            with lock:
+                done[0] += 1
+                job["current"] = f"{it['artist']} - {it['title']}" if it["artist"] else it["title"]
+                job["current_id"] = it["id"]
+                job["recent"].append(it["id"])
+                progress(done[0], len(songs))
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(one, songs))
+        check = sum(1 for it in songs if it.get("yt_state") in ("check", "none"))
+        log(msg("log.pv_matched", "Found on YouTube: {n} to double-check.", n=check))
+
+    @app.post("/api/match")
+    def match_song():
+        """Other YouTube videos for one song, or the video of a pasted YouTube link."""
+        b = body()
+        d = downloader_cls(lib, log=lambda _: None)
+        if (b.get("url") or "").strip():
+            try:
+                return jsonify({"matches": [d.match_from_link(b["url"])]})
+            except Exception:
+                return err(msg("err.bad_yt_link", "That isn't a YouTube video link"))
+        title = (b.get("title") or "").strip()
+        if not title:
+            return err(msg("err.no_title", "Type the song's title"))
+        try:
+            found = d.find_matches((b.get("artist") or "").strip(), title, b.get("duration"), n=8)
+        except Exception as e:
+            return err(msg("err.match_failed", "Couldn't search YouTube: {error}", error=str(e)[:150]))
+        return jsonify({"matches": found})
+
+    @app.get("/api/spotify/search")
+    def spotify_search():
+        from .. import accounts
+        q = (request.args.get("q") or "").strip()
+        if not q:
+            return jsonify({"results": []})
+        if not accounts.spotify_token():
+            return err(msg("err.sp_connect_to_search", "Connect your Spotify account (Settings → Accounts) to search Spotify"))
+        try:
+            return jsonify({"results": accounts.spotify_search(q)})
+        except Exception as e:
+            return err(msg("err.sp_search", "Spotify search didn't work: {error}", error=str(e)[:150]))
 
     def _already(it, items):
         t = lib.find_existing(artist=it["artist"], title=it["title"],

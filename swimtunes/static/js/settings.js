@@ -189,13 +189,52 @@ async function openMyPlaylists() {
   const row = p => `<tr><td class="cv">${p.image ? `<img class="cover" src="${esc(p.image)}" width="36" height="36" loading="lazy" alt="">` : `<span class="cover none">${ICON(p.liked ? 'fa-solid fa-heart' : 'fa-solid fa-list')}</span>`}</td>
     <td class="t">${ICON(p.source === 'spotify' ? 'fa-brands fa-spotify' : 'fa-brands fa-youtube', ` style="color:${p.source === 'spotify' ? '#1db954' : '#ff0033'}"`)} ${esc(p.liked ? (p.source === 'spotify' ? t('acc.liked_songs') : t('acc.liked_videos')) : p.name === 'Watch later' ? t('acc.watch_later') : p.name)}
       <small>${p.count != null ? t('common.n_songs', { n: p.count }) : ''} ${p.private ? `<span class="chip">${ICON('fa-solid fa-lock')}${t('acc.private')}</span>` : ''}</small></td>
-    <td><button class="small" data-pl="${esc(p.url)}">${ICON('fa-solid fa-plus')}${t('acc.add_link')}</button></td></tr>`;
+    <td class="acts"><button class="small primary" data-go="${esc(p.url)}" data-tip="tip.import_now">${ICON('fa-solid fa-file-import')}${t('sp.import')}</button>
+      <button class="small" data-pl="${esc(p.url)}" data-tip="tip.add_link">${ICON('fa-solid fa-plus')}${t('acc.add_link')}</button></td></tr>`;
   $('pl-body').innerHTML = errHtml + (playlists.length ? `<div class="table-wrap" style="max-height:60vh;overflow:auto"><table>${playlists.map(row).join('')}</table></div>` : `<p class="muted">${t('acc.no_playlists')}</p>`);
-  $('pl-body').querySelectorAll('[data-pl]').forEach(b => b.onclick = () => {
+  wireLinkButtons($('pl-body'), 'pl-dlg');
+}
+// "Add" puts the link in the box (to find several at once); "Import" finds its songs right away
+function wireLinkButtons(root, dlg) {
+  root.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => {
     const ta = $('urls'), lines = ta.value.split(/\s+/).filter(Boolean);
     if (!lines.includes(b.dataset.pl)) ta.value = [...lines, b.dataset.pl].join('\n');
     b.disabled = true; b.innerHTML = ICON('fa-solid fa-check') + t('acc.added');
   });
+  root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
+    $(dlg).close();
+    $('urls').value = b.dataset.go;
+    startPreview();
+  });
+}
+
+// ---------- search Spotify ----------
+async function openSpotifySearch() {
+  if (!ACC) await loadAccounts();
+  $('sp-dlg').showModal();
+  const ok = ACC.spotify.connected;
+  $('sp-form').classList.toggle('hidden', !ok);
+  if (!ok) {
+    $('sp-results').innerHTML = `<div class="notice">${ICON('fa-brands fa-spotify')}<span>${t('sp.need_connect')}</span></div>
+      <div class="row" style="margin-top:12px"><button class="fit primary" onclick="$('sp-dlg').close();showTab('settings');$('accounts-panel').scrollIntoView()">${ICON('fa-solid fa-gear')}${t('acc.go_settings')}</button></div>`;
+    return;
+  }
+  $('sp-q').focus();
+}
+async function searchSpotify(e) {
+  e?.preventDefault();
+  const q = $('sp-q').value.trim();
+  if (!q) { $('sp-q').focus(); return; }
+  $('sp-results').innerHTML = `<span class="state busy" role="status">${SPIN}${t('sp.searching')}</span>`;
+  let r;
+  try { r = await api('/api/spotify/search?q=' + encodeURIComponent(q)); } catch (err) { $('sp-results').innerHTML = ''; return; }
+  if (!r.results.length) { $('sp-results').innerHTML = `<p class="muted" role="status">${t('sp.no_results')}</p>`; return; }
+  const row = p => `<tr><td class="cv">${p.image ? `<img class="cover" src="${esc(p.image)}" width="44" height="44" loading="lazy" alt="">` : `<span class="cover none">${ICON('fa-solid fa-list')}</span>`}</td>
+    <td class="t">${esc(p.name)}<small>${ICON(p.kind === 'album' ? 'fa-solid fa-compact-disc' : 'fa-solid fa-list')} ${t(p.kind === 'album' ? 'sp.album' : 'sp.playlist')}${p.by ? ' · ' + esc(p.by) : ''}${p.year ? ' · ' + esc(p.year) : ''}${p.count != null ? ' · ' + t('common.n_songs', { n: p.count }) : ''}</small></td>
+    <td class="acts"><button class="small primary" data-go="${esc(p.url)}" data-tip="tip.import_now">${ICON('fa-solid fa-file-import')}${t('sp.import')}</button>
+      <button class="small" data-pl="${esc(p.url)}" data-tip="tip.add_link">${ICON('fa-solid fa-plus')}${t('acc.add_link')}</button></td></tr>`;
+  $('sp-results').innerHTML = `<div class="table-wrap" style="max-height:55vh;overflow:auto"><table aria-label="${esc(t('sp.search'))}">${r.results.map(row).join('')}</table></div>`;
+  wireLinkButtons($('sp-results'), 'sp-dlg');
 }
 
 

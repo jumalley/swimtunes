@@ -34,7 +34,7 @@ async function startPreview() {
   $('pv-live').innerHTML = `<div class="live done-card"><div class="live-head">${ICON('fa-solid fa-circle-check', ' style="font-size:20px;color:var(--ok)"')}
     <div class="what"><b>${t('live.pv_done', { n: PV.items.length, have: PV.items.length - looked.length })}</b>
     <small>${t('live.pv_found', { found, n: looked.length })}${PV.items.some(i => i.unavailable) ? ' · ' + t('live.pv_unavailable', { n: PV.items.filter(i => i.unavailable).length }) : ''}</small>
-    <small>${t('live.pv_fix_hint')}</small></div></div>${top ? `<div style="margin-top:8px">${top}</div>` : ''}</div>`;
+    <small>${t('live.pv_fix_hint')}</small>${matchSummary()}</div></div>${top ? `<div style="margin-top:8px">${top}</div>` : ''}</div>${truncatedNotice()}`;
   $('pv-controls').classList.remove('hidden');
   fillModes($('pv-mode'), LIB.config.sort_mode);
   await applySort();
@@ -42,23 +42,25 @@ async function startPreview() {
 function previewUpdate(j) {
   if (!j.items) return;
   if (!PV) {
-    PV = { name: j.name, items: j.items, loading: true };
+    PV = { name: j.name, items: j.items, loading: true, truncated: [] };
     PV.items.forEach(it => { it.checked = !it.existing && !it.unavailable; it.manual = false; });
   } else {
     for (const s of j.items) {
       const it = PV.items[s.id];
       if (it.edited) continue;   // the user corrected this one by hand
       Object.assign(it, { state: s.state, meta: s.meta, artist: s.artist, title: s.title, duration: s.duration, unavailable: s.unavailable });
+      if (!it.yt_manual) Object.assign(it, { video_id: s.video_id, match: s.match, alts: s.alts, yt_state: s.yt_state });
       if (s.unavailable) it.checked = false;
       if (s.existing && !it.existing) { it.existing = s.existing; it.checked = false; }   // turned out we have it
     }
   }
+  PV.truncated = j.truncated || [];
   if (j.status === 'running' && PV.loading) {
     const [done, total] = j.progress || [0, PV.items.filter(i => !i.existing).length];
     const rec = (j.recent || []).slice(-6).reverse();
     const feed = markNew('pv', rec.map(id => { const it = PV.items[id]; return feedLine(`${it.artist ? it.artist + ' – ' : ''}${it.title}`, it.meta, it.state, it.video_id); }).join(''), rec[0]);
     const cur = j.current_id != null ? PV.items[j.current_id] : null;
-    $('pv-live').innerHTML = liveCard({ jobId: j.id, title: t('live.reading_song'), current: cur ? `${cur.artist ? cur.artist + ' – ' : ''}${cur.title}` : t('live.preparing'),
+    $('pv-live').innerHTML = liveCard({ jobId: j.id, title: j.phase === 'matching' ? t('yt.matching') : t('live.reading_song'), current: cur ? `${cur.artist ? cur.artist + ' – ' : ''}${cur.title}` : t('live.preparing'),
       done, total, stop: `cancelJob('${j.id}')`, stopTip: 'tip.stop_lookup', feed });
   }
   renderPreview(j.current_id);
@@ -104,7 +106,7 @@ function renderPreview(nowId) {
   $('pv-last-col').textContent = anyDl ? t('col.status') : t('col.goes_to');
   const have = it => it.existing === 'listed twice' ? t('pv.listed_twice') : it.existing === 'just' ? t('pv.just') : t('pv.have', { where: it.existing });
   $('pv-rows').innerHTML = rows.length ? rows.map(it => `<tr class="${it.checked || it.dl ? '' : 'dim'} ${it.id === nowId || ['downloading', 'converting', 'measuring', 'searching'].includes(it.dl?.status) ? 'now' : ''}">
-    <td><input type="checkbox" data-id="${it.id}" ${it.checked ? 'checked' : ''} ${anyDl && DL_JOB ? 'disabled' : ''}></td>
+    <td><input type="checkbox" data-id="${it.id}" aria-label="${esc(t('pv.tick', { song: `${it.artist ? it.artist + ' – ' : ''}${it.title}` }))}" ${it.checked ? 'checked' : ''} ${anyDl && DL_JOB ? 'disabled' : ''}></td>
     <td class="cv">${coverImg(it.meta, it.video_id)}</td>
     ${songCell(it, have)}
     ${it.unavailable ? unavailableCell(it) : metaCells(it.meta, true, it.existing ? 'have' : it.state)}
@@ -112,10 +114,11 @@ function renderPreview(nowId) {
     <td>${it.dl ? dlState(it.dl)
       : PV.loading || it.unavailable ? '<span class="muted">–</span>'
       : it.tempo_folder && !it.manual ? `<span class="chip info" data-tip="tip.by_tempo">${ICON('fa-solid fa-gauge-high')}${t('add.by_tempo')}</span>`
-      : `<input class="dest" data-dest="${it.id}" value="${esc(it.folder)}" list="folder-names">`}</td></tr>`).join('')
+      : `<input class="dest" data-dest="${it.id}" value="${esc(it.folder)}" list="folder-names" aria-label="${esc(t('pv.dest_for', { song: it.title }))}">`}</td></tr>`).join('')
     : `<tr><td colspan="10" class="empty">${PV.items.length ? t('add.all_have') : t('add.none_found')}</td></tr>`;
   $('pv-rows').querySelectorAll('input[data-id]').forEach(cb => cb.onchange = () => { PV.items[cb.dataset.id].checked = cb.checked; renderPreview(); });
   $('pv-rows').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { EDITING = +b.dataset.edit; renderPreview(); $('ed-artist')?.focus(); });
+  $('pv-rows').querySelectorAll('[data-yt]').forEach(b => b.onclick = () => openMatch(+b.dataset.yt));
   $('pv-rows').querySelectorAll('[data-ed-cancel]').forEach(b => b.onclick = () => { EDITING = null; renderPreview(); });
   $('pv-rows').querySelectorAll('[data-ed-save]').forEach(b => b.onclick = () => saveEdit(+b.dataset.edSave));
   $('pv-rows').querySelectorAll('.edit-song input').forEach(inp => inp.onkeydown = e => { if (e.key === 'Enter') saveEdit(EDITING); if (e.key === 'Escape') { EDITING = null; renderPreview(); } });
@@ -138,7 +141,92 @@ function songCell(it, have) {
       <button class="small" data-ed-cancel="1">${ICON('fa-solid fa-xmark')}</button></div></td>`;
   const canEdit = !it.existing && !it.dl && !PV.loading && !it.unavailable;
   return `<td class="t">${esc(it.title)}${canEdit ? ` <button class="small" style="padding:1px 6px;border:0" data-edit="${it.id}" data-tip="tip.edit_song">${ICON('fa-solid fa-pen muted')}</button>` : ''}
-    <small>${esc(it.artist)}${it.existing && !it.dl ? ` · <span class="chip warn">${esc(have(it))}</span>` : ''}</small></td>`;
+    <small>${esc(it.artist)}${it.existing && !it.dl ? ` · <span class="chip warn">${esc(have(it))}</span>` : ''}</small>${ytLine(it)}</td>`;
+}
+// ---------- Spotify songs: which YouTube video gets downloaded ----------
+function ytLine(it) {
+  if (it.kind !== 'spotify' || it.existing || it.unavailable) return '';
+  const canChange = !it.dl && !PV.loading;
+  const btn = canChange ? ` <button class="small link-btn" data-yt="${it.id}" data-tip="tip.yt_change">${t('yt.change')}</button>` : '';
+  if (it.yt_state === 'matching' || (PV.loading && !it.yt_state)) return `<small class="ytm muted">${ICON('fa-brands fa-youtube')}${t(it.yt_state ? 'yt.finding' : 'yt.later')}</small>`;
+  if (!it.match) return `<small class="ytm">${ICON('fa-brands fa-youtube', ' style="color:#ff0033"')}<span class="chip warn">${t('yt.none')}</span>${btn}</small>`;
+  const m = it.match;
+  const chip = it.yt_manual ? `<span class="chip ok">${ICON('fa-solid fa-hand-pointer')}${t('yt.chosen')}</span>`
+    : it.yt_state === 'good' ? `<span class="chip ok" data-tip="tip.yt_good">${ICON('fa-solid fa-check')}${t('yt.good')}</span>`
+    : `<span class="chip warn" data-tip="tip.yt_check">${ICON('fa-solid fa-eye')}${t('yt.check')}</span>`;
+  return `<small class="ytm">${ICON('fa-brands fa-youtube', ' style="color:#ff0033"')}<a href="https://www.youtube.com/watch?v=${esc(m.id)}" target="_blank" rel="noopener" title="${esc(m.title)}">${esc(m.title)}</a>
+    <span class="muted">· ${esc(m.channel)}${m.duration ? ' · ' + dur(m.duration) : ''}</span> ${chip}${btn}</small>`;
+}
+function matchSummary() {
+  const sp = PV.items.filter(it => it.kind === 'spotify' && !it.existing && !it.unavailable);
+  if (!sp.length) return '';
+  const check = sp.filter(it => it.yt_state !== 'good' && !it.yt_manual).length;
+  return `<small>${ICON('fa-brands fa-youtube', ' style="color:#ff0033"')}${check ? t('yt.summary_check', { n: sp.length, check }) : t('yt.summary_ok', { n: sp.length })}</small>`;
+}
+function truncatedNotice() {
+  if (!PV.truncated?.length) return '';
+  const fix = ACC?.spotify.connected ? t('sp.cut_fix_copy') : t('sp.cut_fix_connect') + '\n\n' + t('sp.cut_fix_copy');
+  return `<div class="notice" style="margin-top:10px" role="status">${ICON('fa-solid fa-scissors')}<div><b>${t('sp.cut_title', { name: PV.truncated.join(', ') })}</b>
+    <p style="margin:4px 0 0;white-space:pre-line">${esc(fix)}</p>
+    <div class="row" style="margin-top:8px">${ACC?.spotify.connected ? `<button class="fit small" onclick="openMyPlaylists()">${ICON('fa-solid fa-list-ul')}${t('acc.my_playlists')}</button>`
+      : `<button class="fit small" onclick="showTab('settings');$('accounts-panel').scrollIntoView()">${ICON('fa-brands fa-spotify')}${t('sp.connect')}</button>`}</div></div></div>`;
+}
+let YT_ITEM = null;
+function openMatch(id) {
+  YT_ITEM = PV.items[id];
+  const it = YT_ITEM;
+  $('yt-song').innerHTML = `${ICON('fa-brands fa-spotify', ' style="color:#1db954"')}<b>${esc(it.title)}</b> <span class="muted">· ${esc(it.artist)}${it.duration ? ' · ' + dur(it.duration) : ''}</span>`;
+  $('yt-link').value = '';
+  renderMatches([it.match, ...(it.alts || [])].filter(Boolean));
+  $('yt-dlg').showModal();
+}
+function renderMatches(list) {
+  const it = YT_ITEM;
+  if (!list.length) { $('yt-list').innerHTML = `<p class="muted">${t('yt.no_results')}</p>`; return; }
+  const diff = m => it.duration && m.duration ? Math.round(m.duration - it.duration) : null;
+  $('yt-list').innerHTML = `<ul class="yt-list">${list.map((m, i) => `<li class="${it.match?.id === m.id ? 'on' : ''}">
+    <img src="https://i.ytimg.com/vi/${esc(m.id)}/mqdefault.jpg" width="96" height="54" loading="lazy" alt="">
+    <div class="what"><a href="https://www.youtube.com/watch?v=${esc(m.id)}" target="_blank" rel="noopener">${esc(m.title)}</a>
+      <small class="muted">${esc(m.channel)}${m.duration ? ' · ' + dur(m.duration) : ''}${diff(m) != null && Math.abs(diff(m)) > 3 ? ` <span class="chip ${Math.abs(diff(m)) > 15 ? 'warn' : ''}">${diff(m) > 0 ? '+' : '−'}${Math.abs(diff(m))} s</span>` : ''}
+      ${m.good ? `<span class="chip ok">${ICON('fa-solid fa-check')}${t('yt.good')}</span>` : ''}</small></div>
+    ${it.match?.id === m.id ? `<span class="chip ok">${t('yt.current')}</span>` : `<button class="small" data-pick="${i}">${ICON('fa-solid fa-check')}${t('yt.use')}</button>`}</li>`).join('')}</ul>`;
+  $('yt-list').querySelectorAll('[data-pick]').forEach(b => b.onclick = () => pickMatch(list[+b.dataset.pick], list));
+}
+function pickMatch(m, list) {
+  const it = YT_ITEM;
+  it.match = m; it.video_id = m.id; it.yt_manual = true; it.yt_state = 'good';
+  it.alts = list.filter(x => x.id !== m.id);
+  $('yt-dlg').close();
+  toast(t('yt.picked', { song: it.title }));
+  renderPreview();
+}
+async function searchMatches() {
+  const it = YT_ITEM, btn = $('yt-search');
+  btn.disabled = true; $('yt-list').innerHTML = `<span class="state busy">${SPIN}${t('yt.searching')}</span>`;
+  try {
+    const r = await api('/api/match', { method: 'POST', body: { artist: it.artist, title: it.title, duration: it.duration } });
+    const seen = new Set(), list = [it.match, ...r.matches].filter(m => m && !seen.has(m.id) && seen.add(m.id));
+    renderMatches(list);
+  } catch (e) { renderMatches([it.match, ...(it.alts || [])].filter(Boolean)); }
+  btn.disabled = false;
+}
+async function useLink() {
+  const url = $('yt-link').value.trim();
+  if (!url) { $('yt-link').focus(); return; }
+  try {
+    const r = await api('/api/match', { method: 'POST', body: { url } });
+    pickMatch(r.matches[0], [YT_ITEM.match, ...(YT_ITEM.alts || [])].filter(Boolean));
+  } catch (e) { /* api() already showed the error */ }
+}
+async function rematch(it) {   // the user corrected the song's name: find it on YouTube again
+  if (it.kind !== 'spotify' || it.yt_manual) return;
+  it.yt_state = 'matching'; renderPreview();
+  try {
+    const r = await api('/api/match', { method: 'POST', body: { artist: it.artist, title: it.title, duration: it.duration } });
+    const [best, ...alts] = r.matches;
+    Object.assign(it, best ? { match: best, video_id: best.id, alts, yt_state: best.good ? 'good' : 'check' } : { match: null, video_id: null, alts: [], yt_state: 'none' });
+  } catch (e) { it.yt_state = it.match ? 'check' : 'none'; }
+  renderPreview();
 }
 async function saveEdit(id) {
   const it = PV.items[id];
@@ -149,6 +237,7 @@ async function saveEdit(id) {
     const r = await api('/api/lookup', { method: 'POST', body: { artist, title, text: it.text || '' } });
     Object.assign(it, { artist, title, meta: r.meta, state: r.state, edited: true, reliable: true });
     toast(t('pv.updated', { song: `${artist ? artist + ' – ' : ''}${title}` }));
+    rematch(it);
   } catch (e) { it.state = 'error'; }
   if (!it.manual) await applySort(); else renderPreview();
 }

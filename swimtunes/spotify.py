@@ -24,6 +24,7 @@ class SpotifyError(Exception):
 
 
 LIKED = "spotify:collection:tracks"   # the user's Liked Songs (needs a connected account)
+EMBED_LIMIT = 100                      # songs the public page shows at most
 
 
 def is_spotify(url: str) -> bool:
@@ -120,4 +121,6 @@ def fetch(url: str, timeout: float = 20) -> dict:
         raise
     if not data["tracks"]:
         raise SpotifyError("No songs found in this Spotify link. Is the playlist empty or private?")
+    # the public page shows at most 100 songs and doesn't say how many there really are
+    data["truncated"] = kind == "playlist" and len(data["tracks"]) >= EMBED_LIMIT
     return data
